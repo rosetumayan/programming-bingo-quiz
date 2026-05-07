@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Full Stack Bingo: The Ultimate Diagnostic</title>
+    <style>
+        :root {
+            --bg-dark: #1e1e1e; /* VS Code Dark */
+            --panel-bg: #252526;
+            --border: #3e3e42;
+            --accent: #007acc;
+            --text-main: #d4d4d4;
+            --text-dim: #858585;
+            --green: #4ec9b0; /* VS Code Class Color/Success */
+            --red: #f44747;
+            --gold: #ffd700;
+            --code-bg: #1e1e1e;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #121212;
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* --- LOBBY --- */
+        #lobby-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            width: 100%;
+            background: linear-gradient(135deg, #1e1e1e 0%, #0d0d0d 100%);
+            z-index: 10;
+            position: absolute;
+        }
+
+        .lobby-card {
+            background: var(--panel-bg);
+            padding: 2.5rem;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 1px solid var(--border);
+            width: 400px;
+            max-width: 90%;
+            text-align: center;
+        }
+
+        .lobby-card h1 { margin-bottom: 2rem; color: var(--green); font-weight: 600; }
+
+        .input-group { margin-bottom: 1rem; text-align: left; }
+        .input-group label { display: block; font-size: 0.85rem; color: var(--text-dim); margin-bottom: 0.4rem; }
+        .input-group input {
+            width: 100%;
+            padding: 10px;
+            background: #3c3c3c;
+            border: 1px solid var(--border);
+            color: white;
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+        .input-group input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+
+        button.primary-btn {
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            font-size: 1rem;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 1rem;
+            transition: background 0.2s;
+            font-weight: 600;
+        }
+        button.primary-btn:hover:not(:disabled) { background-color: #0062a3; }
+        button.primary-btn:disabled { background-color: #3e3e42; cursor: not-allowed; opacity: 0.7; }
+
+        /* --- GAME UI --- */
+        #game-screen {
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 1200px;
+            padding: 20px;
+            height: 100vh;
+        }
+
+        header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: var(--panel-bg);
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 20px;
+            border-radius: 0 0 8px 8px;
+        }
+
+        .team-display h2 { margin: 0; font-size: 1.2rem; color: white; }
+        .team-display span { font-size: 0.9rem; color: var(--text-dim); }
+        .score-board { text-align: right; }
+        .lines-count { font-size: 1.5rem; font-weight: bold; color: var(--gold); }
+
+        .bingo-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 4px;
+            background-color: var(--border);
+            padding: 4px;
+            border-radius: 4px;
+            /* Responsive sizing to fit standard laptop screens */
+            width: 85vh; 
+            height: 85vh;
+            max-width: 800px;
+            max-height: 800px;
+        }
+
+        .tile {
+            background-color: var(--bg-dark);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: var(--text-dim);
+            transition: all 0.2s;
+            user-select: none;
+            position: relative;
+        }
+
+        .tile:hover:not(.locked) { background-color: #2d2d2d; transform: scale(1.05); z-index: 2; border: 1px solid var(--accent); }
+        
+        .tile.correct { background-color: #1b4b35; color: white; border: 1px solid var(--green); cursor: default; }
+        .tile.correct::after { content: '✔'; font-size: 1.2rem; }
+        
+        .tile.incorrect { background-color: #4b1b1b; color: #aaa; border: 1px solid var(--red); cursor: default; }
+        .tile.incorrect::after { content: '✘'; font-size: 1.2rem; }
+        
+        .tile.locked { cursor: default; }
+        
+        /* Win Line Highlight */
+        .tile.win-line { box-shadow: inset 0 0 10px var(--gold); border-color: var(--gold); }
+
+        /* --- MODAL --- */
+        #modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            backdrop-filter: blur(4px);
+        }
+
+        .modal-content {
+            background: var(--panel-bg);
+            width: 600px;
+            max-width: 90%;
+            border-radius: 8px;
+            border: 1px solid var(--accent);
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-header {
+            background: #2d2d2d;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: var(--text-dim);
+            font-size: 1.8rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0 5px;
+            transition: color 0.2s;
+            margin-left: 10px;
+        }
+        .close-btn:hover { color: white; }
+        
+        .badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .badge.P1 { background: #4ec9b0; color: #000; }
+        .badge.P2 { background: #ce9178; color: #000; }
+        .badge.DSA { background: #dcdcaa; color: #000; }
+        .badge.OOP { background: #569cd6; color: white; }
+
+        .modal-body { padding: 25px; }
+
+        .question-text { font-size: 1.1rem; margin-bottom: 15px; line-height: 1.5; }
+
+        pre {
+            background: #101010;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+            border-left: 3px solid var(--accent);
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.95rem;
+            color: #d4d4d4;
+            margin-bottom: 20px;
+        }
+
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        
+        .option-btn {
+            background: #333;
+            border: 1px solid var(--border);
+            padding: 15px;
+            color: white;
+            text-align: left;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+        .option-btn:hover { background: #444; border-color: var(--accent); }
+
+        /* Result Area Styles */
+        #result-area {
+            display: none; /* Hidden initially */
+            text-align: center;
+        }
+        .result-status {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 1rem;
+        }
+        .status-correct { color: var(--green); }
+        .status-incorrect { color: var(--red); }
+        .explanation-box {
+            background: #2d2d2d;
+            border: 1px solid var(--border);
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            text-align: left;
+            font-size: 0.95rem;
+            color: #ddd;
+        }
+
+        /* --- VICTORY --- */
+        #victory-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 20, 0, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            text-align: center;
+        }
+        #victory-overlay h1 { font-size: 4rem; color: var(--gold); margin: 0; text-shadow: 0 0 20px rgba(255, 215, 0, 0.5); }
+        #victory-overlay p { font-size: 1.5rem; color: white; margin-top: 1rem; }
+        .trophy { font-size: 5rem; margin-bottom: 20px; animation: bounce 2s infinite; }
+
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
+
+        /* Syntax highlighting simulation colors */
+        .kwd { color: #569cd6; } /* Keyword */
+        .str { color: #ce9178; } /* String */
+        .num { color: #b5cea8; } /* Number */
+        .typ { color: #4ec9b0; } /* Type */
+        .cmt { color: #6a9955; } /* Comment */
+
+    </style>
+</head>
+<body>
+
+    <!-- LOBBY -->
+    <div id="lobby-screen">
+        <div class="lobby-card">
+            <h1>FULL STACK BINGO</h1>
+            <div class="input-group">
+                <label>Team Name</label>
+                <input type="text" id="team-name" placeholder="e.g. The Null Pointers">
+            </div>
+            <div class="input-group">
+                <label>Member 1</label>
+                <input type="text" id="member-1" class="member-input">
+            </div>
+            <div class="input-group">
+                <label>Member 2</label>
+                <input type="text" id="member-2" class="member-input">
+            </div>
+            <div class="input-group">
+                <label>Member 3</label>
+                <input type="text" id="member-3" class="member-input">
+            </div>
+            <button id="start-btn" class="primary-btn" disabled>INITIALIZE DIAGNOSTIC</button>
+        </div>
+    </div>
+
+    <!-- GAME -->
+    <div id="game-screen">
+        <header>
+            <div class="team-display">
+                <h2 id="display-team-name">Team Name</h2>
+                <span id="display-members">Members...</span>
+            </div>
+            <div class="score-board">
+                <span>COMPLETED LINES</span>
+                <div class="lines-count">0 / 5</div>
+            </div>
+        </header>
+
+        <div class="bingo-grid" id="grid">
+            <!-- Tiles generated by JS -->
+        </div>
+    </div>
+
+    <!-- MODAL -->
+    <div id="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span style="font-weight:bold; color:white;">Diagnostic Question</span>
+                <div style="display:flex; align-items:center;">
+                    <span class="badge" id="q-category">DSA</span>
+                    <button id="btn-close-modal" class="close-btn" title="Try Later">&times;</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div id="question-area">
+                    <p id="q-text" class="question-text">Question goes here...</p>
+                    <div id="q-code-container" style="display:none;">
+                        <pre><code id="q-code"></code></pre>
+                    </div>
+                    <div id="interaction-area">
+                        <!-- Options injected here -->
+                    </div>
+                </div>
+
+                <!-- Result Area (Hidden initially) -->
+                <div id="result-area">
+                    <div id="result-status" class="result-status"></div>
+                    <div class="explanation-box">
+                        <strong>Explanation:</strong><br>
+                        <span id="result-explanation"></span>
+                    </div>
+                    <button id="btn-continue" class="primary-btn" style="margin-top:0;">CONTINUE</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- VICTORY -->
+    <div id="victory-overlay">
+        <div class="trophy">🏆</div>
+        <h1>CONGRATULATIONS!</h1>
+        <p>Team <span id="vic-team" style="color:var(--accent)"></span> has proven their competence.</p>
+        <p style="font-size: 1.2rem; color: #aaa;">Please raise your hands immediately.</p>
+    </div>
+
+<script>
+    // --- QUESTION DATABASE (100 Unique Items with Explanations) ---
+    const rawQuestions = [
+        // PROGRAMMING 1
+        { c: "P1", t: 1, q: "What is the result of x?", s: "int x = 10 % 3;", o: ["1", "3", "0", "10"], a: "1", e: "The % (Modulus) operator returns the remainder of the division. 10 divided by 3 is 3 with a remainder of 1." },
+        { c: "P1", t: 1, q: "What is the output?", s: "int a = 5;\nint b = 2;\nConsole.Write(a / b);", o: ["2.5", "2", "3", "Error"], a: "2", e: "In C#, dividing two integers results in integer division. The decimal portion (.5) is truncated, not rounded." },
+        { c: "P1", t: 1, q: "Evaluates to?", s: "bool x = true || false && false;", o: ["true", "false", "null", "Error"], a: "true", e: "&& has higher precedence than ||. 'false && false' evaluates to 'false'. Then 'true || false' evaluates to 'true'." },
+        { c: "P1", t: 1, q: "What is the final value of i?", s: "int i = 0;\nwhile(i < 5) {\n    i++;\n}", o: ["4", "5", "6", "0"], a: "5", e: "The loop runs while i is 0, 1, 2, 3, 4. When i becomes 5, the condition '5 < 5' is false, and the loop terminates." },
+        { c: "P1", t: 1, q: "Identify the operator type:", s: "x += 5;", o: ["Arithmetic", "Assignment", "Comparison", "Logical"], a: "Assignment", e: "+= is a compound assignment operator (add and assign)." },
+        { c: "P1", t: 1, q: "Result of index access?", s: "int[] arr = {10, 20, 30};\nConsole.Write(arr[1]);", o: ["10", "20", "30", "Error"], a: "20", e: "C# arrays are zero-indexed. Index 0 is 10, Index 1 is 20." },
+        { c: "P1", t: 1, q: "Output?", s: "for(int i=0; i<3; i++) {\n    if(i==1) continue;\n    Console.Write(i);\n}", o: ["012", "02", "12", "01"], a: "02", e: "The continue keyword skips the rest of the current iteration. When i is 1, the print statement is skipped." },
+        { c: "P1", t: 1, q: "How many times does this run?", s: "do {\n    Console.Write(\"Hi\");\n} while(false);", o: ["0", "1", "Infinite", "Error"], a: "1", e: "A do-while loop is a post-test loop; it always executes the code block at least once before checking the condition." },
+        { c: "P1", t: 1, q: "Value of x?", s: "int x = 5;\nint y = x++;\n// What is x now?", o: ["5", "6", "4", "Error"], a: "6", e: "x++ is the post-increment operator. It returns the original value (5) to y, then increments x to 6." },
+        { c: "P1", t: 1, q: "Which type holds decimal values with highest precision?", s: null, o: ["float", "double", "decimal", "int"], a: "decimal", e: "decimal (128-bit) has higher precision than double (64-bit) or float (32-bit), making it suitable for financial calculations." },
+        { c: "P1", t: 1, q: "Result?", s: "string s = \"1\" + 2 + 3;", o: ["6", "123", "15", "Error"], a: "123", e: "String concatenation happens from left to right. '1' + 2 becomes string '12'. '12' + 3 becomes '123'." },
+        { c: "P1", t: 1, q: "Output?", s: "int x = 10;\nif (x > 5)\n    Console.Write(\"A\");\nelse\n    Console.Write(\"B\");", o: ["A", "B", "AB", "Nothing"], a: "A", e: "The condition is true (10 > 5), so the if block executes." },
+        { c: "P1", t: 1, q: "Valid variable name?", s: null, o: ["2names", "_value", "class", "void"], a: "_value", e: "Variables cannot start with a number (2names) and cannot be keywords (class, void). Underscores are allowed." },
+        { c: "P1", t: 1, q: "Array Length?", s: "int[] x = new int[5];", o: ["4", "5", "6", "0"], a: "5", e: "The size defined at initialization is the fixed length of the array." },
+        { c: "P1", t: 1, q: "Output?", s: "switch(1) {\n    case 1: Console.Write(\"A\"); break;\n    case 2: Console.Write(\"B\"); break;\n}", o: ["A", "B", "AB", "Error"], a: "A", e: "Matches case 1. The break keyword prevents falling through to case 2." },
+        { c: "P1", t: 1, q: "What is the index of the first element in an array?", s: null, o: ["0", "1", "-1", "null"], a: "0", e: "Arrays in C# use standard zero-based indexing." },
+        { c: "P1", t: 1, q: "Value of z?", s: "int x = 2; int y = 3;\nint z = x * y + 1;", o: ["7", "6", "5", "8"], a: "7", e: "Order of operations (PEMDAS): Multiplication (2*3=6) happens before Addition (6+1=7)." },
+        { c: "P1", t: 1, q: "Logical operator for NOT", s: null, o: ["!", "NOT", "~", "^"], a: "!", e: "! inverts a boolean value (e.g., !true is false)." },
+        { c: "P1", t: 1, q: "Correct way to declare a constant?", s: null, o: ["final int x = 5;", "const int x = 5;", "static int x = 5;", "let x = 5;"], a: "const int x = 5;", e: "const is the C# keyword. final is Java; let is JS/Swift." },
+        { c: "P1", t: 1, q: "Output?", s: "Console.Write(Math.Max(5, 10));", o: ["5", "10", "15", "50"], a: "10", e: "Math.Max returns the larger of the two arguments." },
+        { c: "P1", t: 1, q: "What is output?", s: "int x = 10;\nConsole.Write(x == 10 ? \"Yes\" : \"No\");", o: ["Yes", "No", "10", "Error"], a: "Yes", e: "This is the Ternary Operator. Since the condition is true, the first value ('Yes') is returned." },
+        { c: "P1", t: 1, q: "Result of y?", s: "int a = 5; \nint y = --a;", o: ["4", "5", "6", "Error"], a: "4", e: "--a is pre-decrement. It reduces a to 4 first, then assigns 4 to y." },
+        { c: "P1", t: 1, q: "Default value of int?", s: null, o: ["0", "null", "undefined", "-1"], a: "0", e: "Value types in C# cannot be null (unless nullable) and default to 0." },
+        { c: "P1", t: 1, q: "Which loop is best when iterations are known?", s: null, o: ["while", "do-while", "for", "foreach"], a: "for", e: "for loops are structurally designed for counting a specific number of times." },
+        { c: "P1", t: 1, q: "Output?", s: "bool b = (5 > 3);\nConsole.Write(b);", o: ["True", "False", "1", "0"], a: "True", e: "The comparison is true. C# prints boolean values as 'True' or 'False' (capitalized)." },
+
+        // PROGRAMMING 2
+        { c: "P2", t: 1, q: "Keyword to return value from method?", s: null, o: ["void", "return", "break", "yield"], a: "return", e: "The return keyword passes execution and data back to the caller." },
+        { c: "P2", t: 1, q: "Length of array resulting from Split?", s: "string s = \"a,b,c\";\nvar parts = s.Split(',');", o: ["1", "2", "3", "4"], a: "3", e: "The string contains three segments separated by commas: 'a', 'b', and 'c'." },
+        { c: "P2", t: 1, q: "What happens here?", s: "try { int x=0; int y=5/x; } \ncatch { Console.Write(\"E\"); } \nfinally { Console.Write(\"F\"); }", o: ["E", "F", "EF", "Crash"], a: "EF", e: "5/0 throws an exception, so catch runs ('E'). finally always runs regardless of errors ('F')." },
+        { c: "P2", t: 1, q: "Correct list initialization:", s: null, o: ["List<int> l = new List<int>();", "List l = new List();", "int[] l = new List();", "ArrayList l = new List();"], a: "List<int> l = new List<int>();", e: "C# Lists are generic (List<T>) and require the type to be specified in angle brackets." },
+        { c: "P2", t: 1, q: "Method parameter that can modify the original variable?", s: "void Change(ref int x) { ... }", o: ["ref", "in", "params", "static"], a: "ref", e: "ref passes the reference to the memory address, allowing the method to change the variable outside its scope." },
+        { c: "P2", t: 1, q: "Class for mutable strings?", s: null, o: ["String", "StringBuilder", "StringBuffer", "StringText"], a: "StringBuilder", e: "Standard string is immutable (cannot be changed). StringBuilder is optimized for frequent modifications." },
+        { c: "P2", t: 1, q: "Output?", s: "string s = \"Hello\";\nConsole.Write(s.Substring(0, 2));", o: ["He", "Hel", "lo", "El"], a: "He", e: "Substring starts at index 0 and takes 2 characters ('H', 'e')." },
+        { c: "P2", t: 1, q: "Dictionary Key must be:", s: null, o: ["Unique", "Integer", "String", "Null"], a: "Unique", e: "Keys function like a hash index; duplicates would make retrieval ambiguous." },
+        { c: "P2", t: 1, q: "To read a file line by line, use:", s: null, o: ["StreamReader", "FileWriter", "CryptoStream", "StringReader"], a: "StreamReader", e: "StreamReader is the standard .NET class for reading characters from a byte stream (file)." },
+        { c: "P2", t: 1, q: "Keyword to throw an exception?", s: null, o: ["throw", "try", "catch", "raise"], a: "throw", e: "You explicitly raise an exception using 'throw new Exception(\"Error\");'." },
+        { c: "P2", t: 1, q: "Output?", s: "List<int> n = new() {1, 2};\nn.Add(3);\nConsole.Write(n.Count);", o: ["2", "3", "4", "Error"], a: "3", e: "The list originally has 2 items. Adding one makes the count 3." },
+        { c: "P2", t: 1, q: "Check if file exists (Class name)?", s: "____.Exists(\"path\");", o: ["File", "Path", "Directory", "Drive"], a: "File", e: "File.Exists(path) is the static method used to check for file existence." },
+        { c: "P2", t: 1, q: "DateTime.Now returns?", s: null, o: ["Date only", "Time only", "Date and Time", "Timestamp"], a: "Date and Time", e: "DateTime.Now returns the current local date and time. DateTime.Today returns just the date." },
+        { c: "P2", t: 1, q: "Result?", s: "string s = \" A \";\nConsole.Write(s.Trim().Length);", o: ["3", "1", "0", "2"], a: "1", e: "Trim() removes leading/trailing spaces, leaving 'A'. The length of 'A' is 1." },
+        { c: "P2", t: 1, q: "Output?", s: "Console.Write(\"Hi\".ToLower());", o: ["Hi", "hi", "HI", "Error"], a: "hi", e: "ToLower() converts all characters in the string to lowercase." },
+        { c: "P2", t: 1, q: "Which collection stores Key-Value pairs?", s: null, o: ["List", "Array", "Dictionary", "Queue"], a: "Dictionary", e: "Dictionary<TKey, TValue> maps unique keys to specific values." },
+        { c: "P2", t: 1, q: "Parameter modifier for output only?", s: null, o: ["ref", "out", "in", "params"], a: "out", e: "out is similar to ref, but the variable doesn't need initialization before passing; it MUST be assigned inside the method." },
+        { c: "P2", t: 1, q: "Escape character for new line?", s: null, o: ["\\n", "\\t", "\\r", "\\l"], a: "\\n", e: "\\n is the standard escape sequence for New Line." },
+        { c: "P2", t: 1, q: "What converts string to int?", s: null, o: ["int.Parse", "int.To", "(int)string", "string.ToInt"], a: "int.Parse", e: "int.Parse(\"123\") converts the string. Casting (int) only works on numeric types." },
+        { c: "P2", t: 1, q: "Result?", s: "string s = null;\nConsole.Write(s?.Length);", o: ["0", "null", "Error", "-1"], a: "null", e: "?. is the Null Conditional Operator. If the left side is null, it returns null instead of crashing." },
+        { c: "P2", t: 1, q: "List Indexer starts at?", s: null, o: ["0", "1", "-1", "count"], a: "0", e: "Like arrays, C# Lists are zero-indexed." },
+        { c: "P2", t: 1, q: "Purpose of 'using' statement?", s: null, o: ["Import namespace", "Dispose resources", "Both", "Neither"], a: "Both", e: "It is used for namespaces (using System;) and auto-disposal (using(var x = ...))." },
+        { c: "P2", t: 1, q: "String property for character count?", s: null, o: ["Length", "Count", "Size", "Capacity"], a: "Length", e: "Arrays and Strings use .Length. Lists use .Count." },
+        { c: "P2", t: 1, q: "Can a List contain duplicates?", s: null, o: ["Yes", "No", "Only if sorted", "Only strings"], a: "Yes", e: "Lists do not enforce uniqueness (unlike HashSets)." },
+        { c: "P2", t: 1, q: "Output?", s: "Console.Write($\"{1+1}\");", o: ["1+1", "2", "{1+1}", "Error"], a: "2", e: "String interpolation ($) evaluates code inside the curly braces {}." },
+
+        // DSA
+        { c: "DSA", t: 1, q: "Time complexity of accessing array by index?", s: null, o: ["O(1)", "O(n)", "O(log n)", "O(n^2)"], a: "O(1)", e: "Constant time. The memory address is calculated directly; no iteration is needed." },
+        { c: "DSA", t: 1, q: "LIFO data structure?", s: null, o: ["Queue", "Stack", "List", "Tree"], a: "Stack", e: "Stack is Last In, First Out." },
+        { c: "DSA", t: 1, q: "FIFO data structure?", s: null, o: ["Queue", "Stack", "Heap", "Graph"], a: "Queue", e: "Queue is First In, First Out (like a line at a store)." },
+        { c: "DSA", t: 1, q: "Binary Search requires data to be:", s: null, o: ["Sorted", "Unsorted", "Hashed", "Linked"], a: "Sorted", e: "Binary search works by dividing the range in half. This logic fails if the data is not sorted." },
+        { c: "DSA", t: 1, q: "Stack operation to add item?", s: null, o: ["Push", "Pop", "Add", "Insert"], a: "Push", e: "You Push onto a stack and Pop off of it." },
+        { c: "DSA", t: 1, q: "Worst case Bubble Sort?", s: null, o: ["O(n)", "O(n log n)", "O(n^2)", "O(1)"], a: "O(n^2)", e: "Quadratic time. Requires nested loops comparing every element." },
+        { c: "DSA", t: 1, q: "Queue operation to remove item?", s: null, o: ["Dequeue", "Enqueue", "Pop", "Delete"], a: "Dequeue", e: "You Enqueue (add) and Dequeue (remove) from a Queue." },
+        { c: "DSA", t: 1, q: "Linked List nodes contain Data and:", s: null, o: ["Index", "Pointer/Ref", "Key", "Hash"], a: "Pointer/Ref", e: "A node holds its value and a reference (address) to the next node in the chain." },
+        { c: "DSA", t: 1, q: "Recursion must have a:", s: null, o: ["Base case", "Loop", "Pointer", "Class"], a: "Base case", e: "Without a base case (exit condition), recursion creates an infinite loop causing a Stack Overflow." },
+        { c: "DSA", t: 1, q: "Top item of Stack: Push(1), Push(2), Pop()?", s: null, o: ["1", "2", "3", "null"], a: "1", e: "Push 1 (Bottom). Push 2 (Top). Pop removes 2. 1 is now on Top." },
+        { c: "DSA", t: 1, q: "Which is faster for search in large sorted data?", s: null, o: ["Linear", "Binary", "Bubble", "Selection"], a: "Binary", e: "O(log n) (Binary) is significantly faster than O(n) (Linear) for large datasets." },
+        { c: "DSA", t: 1, q: "Memory area for objects?", s: null, o: ["Stack", "Heap", "Register", "Disk"], a: "Heap", e: "Reference types (objects) are stored on the Heap; Value types are stored on the Stack." },
+        { c: "DSA", t: 1, q: "Value of Head after: AddFirst(5), AddFirst(10)?", s: "LinkedList<int> list...", o: ["5", "10", "15", "null"], a: "10", e: "AddFirst places the new node at the front. 5 was first, then 10 was placed before 5." },
+        { c: "DSA", t: 1, q: "Structure using Key-Value pairs for O(1) lookups?", s: null, o: ["HashTable", "LinkedList", "Tree", "Stack"], a: "HashTable", e: "HashTables (or Dictionaries) use a hash function to compute an index, allowing direct access." },
+        { c: "DSA", t: 1, q: "Complexity of nested loop (n inside n)?", s: null, o: ["O(n)", "O(n^2)", "O(log n)", "O(1)"], a: "O(n^2)", e: "For every n iterations of the outer loop, the inner loop runs n times (n * n)." },
+        { c: "DSA", t: 1, q: "Merge Sort complexity?", s: null, o: ["O(n log n)", "O(n^2)", "O(n)", "O(1)"], a: "O(n log n)", e: "Merge Sort is a highly efficient, divide-and-conquer sorting algorithm." },
+        { c: "DSA", t: 1, q: "Tree root has how many parents?", s: null, o: ["0", "1", "2", "Infinite"], a: "0", e: "The root is the topmost node; it has no parent." },
+        { c: "DSA", t: 1, q: "Process of a function calling itself?", s: null, o: ["Recursion", "Iteration", "Polymorphism", "Inheritance"], a: "Recursion", e: "This is the definition of a recursive method." },
+        { c: "DSA", t: 1, q: "In a Queue: Enqueue(A), Enqueue(B). Peek() is?", s: null, o: ["A", "B", "null", "Error"], a: "A", e: "Peek looks at the front of the line (FIFO). A arrived first." },
+        { c: "DSA", t: 1, q: "Max nodes in binary tree level 0?", s: null, o: ["0", "1", "2", "Infinite"], a: "1", e: "Level 0 is the Root. There is only 1 root." },
+        { c: "DSA", t: 1, q: "Value types are stored on the:", s: null, o: ["Stack", "Heap", "Cloud", "Cache"], a: "Stack", e: "Primitives (int, bool, char) are stored on the execution Stack (unless boxed)." },
+        { c: "DSA", t: 1, q: "Balanced tree height with N nodes?", s: null, o: ["log n", "n", "n^2", "1"], a: "log n", e: "A balanced tree minimizes height to the logarithm of the number of nodes." },
+        { c: "DSA", t: 1, q: "Array index of 3rd element?", s: null, o: ["1", "2", "3", "0"], a: "2", e: "1st=0, 2nd=1, 3rd=2." },
+        { c: "DSA", t: 1, q: "Algorithm: Divide and Conquer?", s: null, o: ["Merge Sort", "Bubble Sort", "Insertion Sort", "Linear Search"], a: "Merge Sort", e: "Merge Sort splits the list into sublists, sorts them, and merges them back." },
+        { c: "DSA", t: 1, q: "Moving data to manage memory is:", s: null, o: ["Garbage Collection", "Sorting", "Hashing", "Indexing"], a: "Garbage Collection", e: "Garbage Collection is the CLR process of freeing up memory occupied by unreferenced objects." },
+
+        // OOP
+        { c: "OOP", t: 1, q: "Keyword to inherit from a class?", s: "class Dog _ Animal", o: [":", "extends", "implements", "inherits"], a: ":", e: "C# uses the colon (:) for inheritance. Java uses extends." },
+        { c: "OOP", t: 1, q: "Term for creating an object?", s: null, o: ["Instantiation", "Declaration", "Encapsulation", "Inheritance"], a: "Instantiation", e: "Instantiation is the process of creating an instance of a class (using new)." },
+        { c: "OOP", t: 1, q: "Access modifier: visible only in class?", s: null, o: ["private", "public", "protected", "internal"], a: "private", e: "private is the most restrictive access modifier; data is hidden from all other classes." },
+        { c: "OOP", t: 1, q: "Concept: Hiding internal details?", s: null, o: ["Encapsulation", "Polymorphism", "Inheritance", "Abstraction"], a: "Encapsulation", e: "Encapsulation bundles data and methods, restricting direct access (using private variables and public properties)." },
+        { c: "OOP", t: 1, q: "Method with same name but different params?", s: null, o: ["Overloading", "Overriding", "Hiding", "Abstracting"], a: "Overloading", e: "Overloading is compile-time polymorphism where the signature changes based on parameters." },
+        { c: "OOP", t: 1, q: "Keyword to refer to current instance?", s: null, o: ["this", "self", "me", "base"], a: "this", e: "this is used to access members of the current object (e.g., this.name = name)." },
+        { c: "OOP", t: 1, q: "Class that cannot be instantiated?", s: null, o: ["Abstract", "Static", "Sealed", "Public"], a: "Abstract", e: "Abstract classes are incomplete templates meant to be inherited from, not instantiated directly." },
+        { c: "OOP", t: 1, q: "Blueprint for an object?", s: null, o: ["Class", "Method", "Variable", "Package"], a: "Class", e: "A Class is the definition/template from which objects are created." },
+        { c: "OOP", t: 1, q: "Keyword to call parent constructor?", s: null, o: ["base", "super", "this", "parent"], a: "base", e: "base() calls the constructor of the class being inherited from." },
+        { c: "OOP", t: 1, q: "Contract defining methods without body?", s: null, o: ["Interface", "Abstract Class", "Struct", "Enum"], a: "Interface", e: "Interfaces define what a class must do, but not how (no implementation)." },
+        { c: "OOP", t: 1, q: "Polymorphism requires methods to be marked:", s: null, o: ["virtual", "static", "sealed", "private"], a: "virtual", e: "The parent method must be virtual to allow the child to override it." },
+        { c: "OOP", t: 1, q: "Special method run upon instantiation?", s: null, o: ["Constructor", "Destructor", "Main", "Init"], a: "Constructor", e: "The Constructor is the method used to initialize the object. It matches the class name." },
+        { c: "OOP", t: 1, q: "Default access modifier for class members?", s: null, o: ["private", "public", "protected", "internal"], a: "private", e: "If you don't specify an access modifier, class members default to private for safety." },
+        { c: "OOP", t: 1, q: "Which relationship is 'Is-A'?", s: null, o: ["Inheritance", "Composition", "Aggregation", "Association"], a: "Inheritance", e: "Inheritance represents an 'Is-A' relationship (e.g., A Dog Is An Animal)." },
+        { c: "OOP", t: 1, q: "Static members belong to the:", s: null, o: ["Class", "Object", "Method", "Namespace"], a: "Class", e: "Static members are shared across all instances and accessed via ClassName.Method()." },
+        { c: "OOP", t: 1, q: "Property shorthand: { get; ___; }", s: null, o: ["set", "get", "value", "put"], a: "set", e: "set defines the mutator (setter) for the property." },
+        { c: "OOP", t: 1, q: "Prevent inheritance of a class?", s: null, o: ["sealed", "static", "private", "final"], a: "sealed", e: "A sealed class cannot be the parent of another class." },
+        { c: "OOP", t: 1, q: "Object is an instance of a:", s: null, o: ["Class", "Array", "Loop", "Function"], a: "Class", e: "The object is the concrete realization (instance) of the class concept." },
+        { c: "OOP", t: 1, q: "Keyword to override a method?", s: null, o: ["override", "virtual", "new", "abstract"], a: "override", e: "override explicitly replaces the parent's virtual implementation." },
+        { c: "OOP", t: 1, q: "Multiple inheritance in C# is allowed for:", s: null, o: ["Interfaces", "Classes", "Abstract Classes", "Structs"], a: "Interfaces", e: "C# supports single class inheritance but allows implementation of multiple interfaces." },
+        { c: "OOP", t: 1, q: "Can a static method access instance variables?", s: null, o: ["No", "Yes", "Sometimes", "Only public"], a: "No", e: "Static methods run without an object instance, so they have no 'this' context to access instance data." },
+        { c: "OOP", t: 1, q: "Output?", s: "class A { public int x = 5; }\nA obj = new A();\nConsole.Write(obj.x);", o: ["5", "0", "null", "Error"], a: "5", e: "Since x is public, it can be accessed directly via the object instance (obj.x)." },
+        { c: "OOP", t: 1, q: "Can an abstract class have a constructor?", s: null, o: ["Yes", "No", "Only static", "Only private"], a: "Yes", e: "Yes, it is called by the child class (via base()) to initialize base properties." },
+        { c: "OOP", t: 1, q: "Which is 'Has-A' relationship?", s: null, o: ["Composition", "Inheritance", "Polymorphism", "Abstraction"], a: "Composition", e: "Composition represents 'Has-A' (e.g., A Car Has An Engine)." },
+        { c: "OOP", t: 1, q: "Access modifier: visible to children?", s: null, o: ["protected", "private", "internal", "static"], a: "protected", e: "protected members are visible to the defining class and any class that inherits from it." }
+    ];
+
+    // --- GAME ENGINE ---
+    
+    class BingoEngine {
+        constructor() {
+            this.gridState = Array(100).fill(null); // null=open, true=correct, false=locked
+            this.gameQuestions = [];
+            this.activeTileIndex = -1;
+            this.team = {};
+            this.linesCompleted = 0;
+            
+            this.dom = {
+                lobby: document.getElementById('lobby-screen'),
+                game: document.getElementById('game-screen'),
+                inputs: document.querySelectorAll('.input-group input'),
+                startBtn: document.getElementById('start-btn'),
+                grid: document.getElementById('grid'),
+                modal: document.getElementById('modal-overlay'),
+                closeBtn: document.getElementById('btn-close-modal'),
+                modalContent: {
+                    cat: document.getElementById('q-category'),
+                    questionArea: document.getElementById('question-area'),
+                    resultArea: document.getElementById('result-area'),
+                    text: document.getElementById('q-text'),
+                    codeContainer: document.getElementById('q-code-container'),
+                    code: document.getElementById('q-code'),
+                    interaction: document.getElementById('interaction-area'),
+                    resultStatus: document.getElementById('result-status'),
+                    explanation: document.getElementById('result-explanation'),
+                    continueBtn: document.getElementById('btn-continue')
+                },
+                header: {
+                    team: document.getElementById('display-team-name'),
+                    members: document.getElementById('display-members'),
+                    lines: document.querySelector('.lines-count')
+                },
+                victory: {
+                    overlay: document.getElementById('victory-overlay'),
+                    team: document.getElementById('vic-team')
+                }
+            };
+
+            this.initListeners();
+        }
+
+        initListeners() {
+            // Lobby Validation
+            this.dom.inputs.forEach(input => {
+                input.addEventListener('input', () => this.checkLobbyInputs());
+            });
+
+            // Start Game
+            this.dom.startBtn.addEventListener('click', () => this.startGame());
+
+            // Close Modal Listener
+            this.dom.closeBtn.addEventListener('click', () => {
+                this.dom.modal.style.display = 'none';
+                this.activeTileIndex = -1;
+            });
+
+            // Continue Button (Close Result)
+            this.dom.modalContent.continueBtn.addEventListener('click', () => {
+                this.dom.modal.style.display = 'none';
+                this.checkWinCondition();
+            });
+            
+            // Optional: Close on overlay click (only if not in result mode to prevent accidental close without reading)
+            this.dom.modal.addEventListener('click', (e) => {
+                if(e.target === this.dom.modal && this.dom.modalContent.resultArea.style.display === 'none') {
+                    this.dom.modal.style.display = 'none';
+                    this.activeTileIndex = -1;
+                }
+            });
+        }
+
+        checkLobbyInputs() {
+            const allFilled = Array.from(this.dom.inputs).every(input => input.value.trim() !== '');
+            this.dom.startBtn.disabled = !allFilled;
+        }
+
+        startGame() {
+            // Capture Data
+            this.team = {
+                name: document.getElementById('team-name').value,
+                m1: document.getElementById('member-1').value,
+                m2: document.getElementById('member-2').value,
+                m3: document.getElementById('member-3').value
+            };
+
+            // Setup Data
+            this.gameQuestions = this.shuffleArray([...rawQuestions]);
+            
+            // Setup UI
+            this.dom.header.team.textContent = this.team.name;
+            this.dom.header.members.textContent = `${this.team.m1} | ${this.team.m2} | ${this.team.m3}`;
+            this.renderGrid();
+
+            // Switch Screen
+            this.dom.lobby.style.display = 'none';
+            this.dom.game.style.display = 'flex';
+        }
+
+        shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        renderGrid() {
+            this.dom.grid.innerHTML = '';
+            this.gameQuestions.forEach((q, index) => {
+                const tile = document.createElement('div');
+                tile.className = 'tile';
+                tile.textContent = index + 1;
+                tile.dataset.index = index;
+                tile.onclick = () => this.handleTileClick(index);
+                this.dom.grid.appendChild(tile);
+            });
+        }
+
+        handleTileClick(index) {
+            if (this.gridState[index] !== null) return; // Already played
+            this.activeTileIndex = index;
+            this.openModal(this.gameQuestions[index]);
+        }
+
+        openModal(q) {
+            const els = this.dom.modalContent;
+            
+            // Reset Views
+            els.questionArea.style.display = 'block';
+            els.resultArea.style.display = 'none';
+            this.dom.closeBtn.style.display = 'block'; // Show "Try Later"
+
+            // Set Content
+            els.cat.textContent = q.c;
+            els.cat.className = `badge ${q.c}`;
+            els.text.textContent = q.q;
+
+            // Handle Code Snippet
+            if (q.s) {
+                els.codeContainer.style.display = 'block';
+                els.code.innerHTML = this.syntaxHighlight(q.s);
+            } else {
+                els.codeContainer.style.display = 'none';
+            }
+
+            // Generate Inputs
+            els.interaction.innerHTML = '';
+            const optionsDiv = document.createElement('div');
+            optionsDiv.className = 'options-grid';
+            // Shuffle options for display
+            const shuffledOpts = this.shuffleArray([...q.o]);
+            shuffledOpts.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.textContent = opt;
+                btn.onclick = () => this.submitAnswer(opt);
+                optionsDiv.appendChild(btn);
+            });
+            els.interaction.appendChild(optionsDiv);
+
+            this.dom.modal.style.display = 'flex';
+        }
+
+        submitAnswer(userAnswer) {
+            const q = this.gameQuestions[this.activeTileIndex];
+            const isCorrect = userAnswer.toString().toLowerCase().trim() === q.a.toLowerCase().trim();
+
+            this.gridState[this.activeTileIndex] = isCorrect;
+            
+            // Update Grid UI immediately (in background)
+            const tile = this.dom.grid.children[this.activeTileIndex];
+            tile.className = `tile ${isCorrect ? 'correct' : 'incorrect'}`;
+            
+            // Show Feedback
+            this.showFeedback(isCorrect, q.e);
+        }
+
+        showFeedback(isCorrect, explanation) {
+            const els = this.dom.modalContent;
+            
+            // Hide Question Interaction, Show Result
+            els.questionArea.style.display = 'none';
+            els.resultArea.style.display = 'block';
+            this.dom.closeBtn.style.display = 'none'; // Hide "Try Later" as question is answered
+
+            // Set Result Text
+            els.resultStatus.textContent = isCorrect ? "CORRECT!" : "INCORRECT";
+            els.resultStatus.className = `result-status ${isCorrect ? 'status-correct' : 'status-incorrect'}`;
+            els.explanation.textContent = explanation || "No explanation provided.";
+        }
+
+        checkWinCondition() {
+            // Lines definitions: Rows, Cols, Diagonals
+            let linesFound = 0;
+            const size = 10;
+            const winningLines = []; // To store indices of winning lines for highlighting
+
+            // Rows
+            for (let r = 0; r < size; r++) {
+                const indices = [];
+                for(let c=0; c<size; c++) indices.push(r * size + c);
+                if (this.isLineComplete(indices)) {
+                    linesFound++;
+                    winningLines.push(...indices);
+                }
+            }
+
+            // Cols
+            for (let c = 0; c < size; c++) {
+                const indices = [];
+                for(let r=0; r<size; r++) indices.push(r * size + c);
+                if (this.isLineComplete(indices)) {
+                    linesFound++;
+                    winningLines.push(...indices);
+                }
+            }
+
+            // Diagonal Top-Left to Bottom-Right
+            const d1 = [];
+            for(let i=0; i<size; i++) d1.push(i * size + i);
+            if (this.isLineComplete(d1)) {
+                linesFound++;
+                winningLines.push(...d1);
+            }
+
+            // Diagonal Top-Right to Bottom-Left
+            const d2 = [];
+            for(let i=0; i<size; i++) d2.push(i * size + (size - 1 - i));
+            if (this.isLineComplete(d2)) {
+                linesFound++;
+                winningLines.push(...d2);
+            }
+
+            this.dom.header.lines.textContent = `${linesFound} / 5`;
+            
+            // Highlight winning lines (Visual feedback)
+            winningLines.forEach(idx => {
+                this.dom.grid.children[idx].classList.add('win-line');
+            });
+
+            if (linesFound >= 5) {
+                this.triggerVictory();
+            }
+        }
+
+        isLineComplete(indices) {
+            return indices.every(idx => this.gridState[idx] === true);
+        }
+
+        triggerVictory() {
+            this.dom.victory.team.textContent = this.team.name;
+            this.dom.victory.overlay.style.display = 'flex';
+        }
+
+        // Improved syntax highlighter with tokenization
+        syntaxHighlight(code) {
+            // 1. Escape HTML entities
+            code = code.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+            const strings = [];
+            const comments = [];
+
+            // 2. Hide strings to prevent keyword matching inside them
+            code = code.replace(/(".*?")/g, (match) => {
+                strings.push(match);
+                return `___STR${strings.length - 1}___`;
+            });
+
+            // 3. Hide comments to prevent keyword matching inside them (and avoid the 'class' bug)
+            code = code.replace(/(\/\/.*)/g, (match) => {
+                comments.push(match);
+                return `___CMT${comments.length - 1}___`;
+            });
+
+            // 4. Highlight Keywords
+            code = code.replace(/\b(int|string|bool|void|class|public|private|static|if|else|for|while|return|new|var|try|catch|finally)\b/g, '<span class="kwd">$1</span>');
+            
+            // 5. Highlight Types
+            code = code.replace(/\b(List|Dictionary|Console|Math|File|StreamReader|StringBuilder)\b/g, '<span class="typ">$1</span>');
+
+            // 6. Highlight Numbers
+            code = code.replace(/\b(\d+)\b/g, '<span class="num">$1</span>');
+
+            // 7. Restore Comments
+            code = code.replace(/___CMT(\d+)___/g, (match, i) => {
+                return `<span class="cmt">${comments[i]}</span>`;
+            });
+
+            // 8. Restore Strings
+            code = code.replace(/___STR(\d+)___/g, (match, i) => {
+                return `<span class="str">${strings[i]}</span>`;
+            });
+
+            return code;
+        }
+    }
+
+    // Initialize
+    window.onload = () => new BingoEngine();
+
+</script>
+</body>
+</html>
